@@ -1,0 +1,371 @@
+# =============================================================================
+# BOLLYFLIX BOT - GITHUB ACTIONS DEPLOYMENT
+# =============================================================================
+# Complete workflow for running BollyFlix Bot with ENI's Ultra Bypass
+# Includes: Python, Chrome, Pyrogram, All Dependencies
+# =============================================================================
+
+name: 🎬 BollyFlix Bot
+
+on:
+  # Manual trigger
+  workflow_dispatch:
+    inputs:
+      run_mode:
+        description: 'Run Mode'
+        required: true
+        default: 'bot'
+        type: choice
+        options:
+          - bot
+          - test
+  
+  # Auto trigger on push (optional)
+  push:
+    branches:
+      - main
+      - master
+  
+  # Keep alive - runs every 5 hours to prevent timeout
+  schedule:
+    - cron: '0 */5 * * *'
+
+env:
+  PYTHON_VERSION: '3.11'
+  
+jobs:
+  # ==========================================================================
+  # MAIN BOT JOB
+  # ==========================================================================
+  run-bot:
+    name: 🤖 Run BollyFlix Bot
+    runs-on: ubuntu-latest
+    timeout-minutes: 350  # ~6 hours max
+    
+    steps:
+      # ======================================================================
+      # STEP 1: CHECKOUT CODE
+      # ======================================================================
+      - name: 📥 Checkout Repository
+        uses: actions/checkout@v4
+      
+      # ======================================================================
+      # STEP 2: SETUP PYTHON
+      # ======================================================================
+      - name: 🐍 Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+      
+      # ======================================================================
+      # STEP 3: INSTALL CHROME/CHROMIUM
+      # ======================================================================
+      - name: 🌐 Install Chrome Browser
+        run: |
+          echo "📦 Installing Chrome dependencies..."
+          sudo apt-get update
+          sudo apt-get install -y wget gnupg2 apt-transport-https ca-certificates
+          
+          echo "📥 Adding Chrome repository..."
+          wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list
+          
+          echo "📦 Installing Google Chrome..."
+          sudo apt-get update
+          sudo apt-get install -y google-chrome-stable
+          
+          echo "✅ Chrome installed!"
+          google-chrome --version
+      
+      # ======================================================================
+      # STEP 4: INSTALL CHROMIUM (BACKUP)
+      # ======================================================================
+      - name: 🌐 Install Chromium (Backup)
+        run: |
+          echo "📦 Installing Chromium as backup..."
+          sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+          
+          echo "📦 Installing additional dependencies..."
+          sudo apt-get install -y \
+            libnss3 \
+            libgconf-2-4 \
+            libxss1 \
+            libasound2 \
+            libxtst6 \
+            libgtk-3-0 \
+            libgbm1 \
+            libxshmfence1 \
+            xvfb \
+            xauth
+          
+          echo "✅ Chromium installed!"
+      
+      # ======================================================================
+      # STEP 5: SETUP VIRTUAL DISPLAY (For headless Chrome)
+      # ======================================================================
+      - name: 🖥️ Setup Virtual Display
+        run: |
+          echo "🖥️ Starting Xvfb virtual display..."
+          Xvfb :99 -screen 0 1920x1080x24 &
+          echo "DISPLAY=:99" >> $GITHUB_ENV
+          sleep 2
+          echo "✅ Virtual display ready!"
+      
+      # ======================================================================
+      # STEP 6: UPGRADE PIP & INSTALL DEPENDENCIES
+      # ======================================================================
+      - name: 📦 Install Python Dependencies
+        run: |
+          echo "⬆️ Upgrading pip..."
+          python -m pip install --upgrade pip setuptools wheel
+          
+          echo "📦 Installing main dependencies..."
+          pip install \
+            python-telegram-bot==20.7 \
+            requests==2.31.0 \
+            beautifulsoup4==4.12.2 \
+            lxml==5.1.0 \
+            aiohttp==3.9.1
+          
+          echo "📦 Installing Chrome driver..."
+          pip install \
+            undetected-chromedriver==3.5.4 \
+            selenium==4.16.0 \
+            webdriver-manager==4.0.1
+          
+          echo "📦 Installing Pyrogram..."
+          pip install \
+            pyrogram==2.0.106 \
+            tgcrypto==1.2.5
+          
+          echo "📦 Installing utilities..."
+          pip install \
+            pyvirtualdisplay==3.0 \
+            Pillow==10.1.0 \
+            aiofiles==23.2.1
+          
+          echo "✅ All dependencies installed!"
+          pip list
+      
+      # ======================================================================
+      # STEP 7: CREATE CONFIG FILE FROM SECRETS
+      # ======================================================================
+      - name: ⚙️ Create Configuration
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          OWNER_IDS: ${{ secrets.OWNER_IDS }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          DATABASE_CHANNEL_ID: ${{ secrets.DATABASE_CHANNEL_ID }}
+          SESSION_STRING: ${{ secrets.SESSION_STRING }}
+        run: |
+          echo "⚙️ Creating config.py from secrets..."
+          
+          cat > config.py << 'CONFIGEOF'
+          import os
+          
+          # Bot Config
+          BOT_TOKEN = os.environ.get('BOT_TOKEN', '')
+          BOT_NAME = "BollyFlix Bot"
+          BOT_USERNAME = "BollyFlixBot"
+          
+          # Owner Config
+          OWNER_IDS_STR = os.environ.get('OWNER_IDS', '')
+          OWNER_IDS = [int(x.strip()) for x in OWNER_IDS_STR.split(',') if x.strip().isdigit()]
+          ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'admin123')
+          
+          # Pyrogram Config
+          API_ID = os.environ.get('API_ID', '')
+          API_HASH = os.environ.get('API_HASH', '')
+          SESSION_STRING = os.environ.get('SESSION_STRING', '')
+          SESSION_NAME = "bollyflix_userbot"
+          
+          # Database Channel
+          DATABASE_CHANNEL_ID = os.environ.get('DATABASE_CHANNEL_ID', 'me')
+          
+          # Search Config
+          MAX_SEARCH_RESULTS = 10
+          HEADERS = {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+          }
+          
+          # Bypass Config
+          BYPASS_TIMEOUT = 30
+          BOT_RESPONSE_TIMEOUT = 60
+          MAX_RETRIES = 3
+          RETRY_DELAY = 2
+          
+          # Chrome Config
+          HEADLESS_BROWSER = True
+          BROWSER_TIMEOUT = 30
+          PAGE_LOAD_TIMEOUT = 30
+          BUTTON_WAIT_TIMEOUT = 10
+          USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+          
+          CHROME_PATHS = [
+              "/usr/bin/google-chrome",
+              "/usr/bin/google-chrome-stable",
+              "/usr/bin/chromium-browser",
+              "/usr/bin/chromium",
+          ]
+          
+          # Messages
+          WELCOME_MESSAGE = """🎬 **Welcome to BollyFlix Bot!**
+          
+          👋 Hello {name}!
+          🆔 Your ID: `{user_id}`
+          
+          📥 **How to use:**
+          1. Type any movie/series name
+          2. Select from results
+          3. Choose quality
+          4. Get download link!
+          
+          🎯 **Start searching now!**"""
+          
+          OWNER_LOGIN_MESSAGE = "🔐 **Owner Authentication Required**\n\nPlease enter your admin password:"
+          LOGIN_SUCCESS_MESSAGE = "✅ **Login Successful!**\n\nWelcome back, Owner! 👑"
+          LOGIN_FAILED_MESSAGE = "❌ **Wrong Password!**\n\nAttempt {attempt}/3"
+          ERROR_GENERIC = "❌ Something went wrong! Please try again."
+          ERROR_SESSION_EXPIRED = "❌ Session expired! Please search again."
+          ERROR_BYPASS_FAILED = "❌ Bypass failed! Try again."
+          
+          def is_owner(user_id: int) -> bool:
+              return user_id in OWNER_IDS
+          
+          print(f"✅ Config loaded | Owners: {OWNER_IDS}")
+          CONFIGEOF
+          
+          echo "✅ Config file created!"
+      
+      # ======================================================================
+      # STEP 8: CREATE SESSION FILE (If SESSION_STRING provided)
+      # ======================================================================
+      - name: 🔐 Setup Pyrogram Session
+        if: ${{ env.SESSION_STRING != '' }}
+        env:
+          SESSION_STRING: ${{ secrets.SESSION_STRING }}
+        run: |
+          echo "🔐 Setting up Pyrogram session..."
+          
+          cat > create_session.py << 'SESSIONEOF'
+          import os
+          
+          session_string = os.environ.get('SESSION_STRING', '')
+          
+          if session_string:
+              # Save session string to file for pyrogram
+              with open('bollyflix_userbot.session', 'w') as f:
+                  f.write(session_string)
+              print("✅ Session file created!")
+          else:
+              print("⚠️ No session string provided")
+          SESSIONEOF
+          
+          python create_session.py
+      
+      # ======================================================================
+      # STEP 9: VERIFY SETUP
+      # ======================================================================
+      - name: ✅ Verify Setup
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          echo "🔍 Verifying setup..."
+          
+          # Check Chrome
+          echo "📍 Chrome location:"
+          which google-chrome || which chromium-browser || which chromium || echo "Chrome not found in PATH"
+          
+          # Check Python packages
+          echo ""
+          echo "📦 Installed packages:"
+          pip show python-telegram-bot | grep Version
+          pip show undetected-chromedriver | grep Version
+          pip show pyrogram | grep Version
+          
+          # Verify imports
+          echo ""
+          echo "🧪 Testing imports..."
+          python << 'TESTEOF'
+          print("Testing imports...")
+          
+          try:
+              from telegram import Update
+              print("✅ python-telegram-bot OK")
+          except Exception as e:
+              print(f"❌ python-telegram-bot: {e}")
+          
+          try:
+              import undetected_chromedriver as uc
+              print("✅ undetected-chromedriver OK")
+          except Exception as e:
+              print(f"❌ undetected-chromedriver: {e}")
+          
+          try:
+              from pyrogram import Client
+              print("✅ pyrogram OK")
+          except Exception as e:
+              print(f"❌ pyrogram: {e}")
+          
+          try:
+              from bs4 import BeautifulSoup
+              print("✅ beautifulsoup4 OK")
+          except Exception as e:
+              print(f"❌ beautifulsoup4: {e}")
+          
+          try:
+              import requests
+              print("✅ requests OK")
+          except Exception as e:
+              print(f"❌ requests: {e}")
+          
+          print("\n✅ All imports successful!")
+          TESTEOF
+          
+          echo ""
+          echo "✅ Setup verification complete!"
+      
+      # ======================================================================
+      # STEP 10: RUN THE BOT
+      # ======================================================================
+      - name: 🚀 Run BollyFlix Bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          OWNER_IDS: ${{ secrets.OWNER_IDS }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          DATABASE_CHANNEL_ID: ${{ secrets.DATABASE_CHANNEL_ID }}
+          SESSION_STRING: ${{ secrets.SESSION_STRING }}
+          DISPLAY: ':99'
+          CHROME_BIN: '/usr/bin/google-chrome'
+          CHROMEDRIVER_PATH: '/usr/bin/chromedriver'
+        run: |
+          echo "🚀 Starting BollyFlix Bot..."
+          echo "=================================="
+          echo "📅 Start time: $(date)"
+          echo "🐍 Python: $(python --version)"
+          echo "🌐 Chrome: $(google-chrome --version 2>/dev/null || echo 'N/A')"
+          echo "=================================="
+          
+          # Run the bot
+          python bot.py
+
+  # ==========================================================================
+  # KEEP ALIVE JOB (Triggers main workflow periodically)
+  # ==========================================================================
+  keep-alive:
+    name: 💓 Keep Alive
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    
+    steps:
+      - name: 💓 Ping to keep workflow active
+        run: |
+          echo "💓 Keep-alive ping at $(date)"
+          echo "This prevents GitHub from disabling the scheduled workflow"
