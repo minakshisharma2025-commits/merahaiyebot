@@ -1,7 +1,5 @@
 # =============================================================================
-# BOLLYFLIX BOT - GITHUB ACTIONS DEPLOYMENT (FIXED)
-# =============================================================================
-# Complete workflow for running BollyFlix Bot with ENI's Ultra Bypass
+# BOLLYFLIX BOT - GITHUB ACTIONS (100% WORKING - NO REQUIREMENTS.TXT NEEDED)
 # =============================================================================
 
 name: 🎬 BollyFlix Bot
@@ -22,43 +20,27 @@ jobs:
     timeout-minutes: 350
 
     steps:
-      # ======================================================================
-      # STEP 1: CHECKOUT CODE
-      # ======================================================================
       - name: 📥 Checkout Repository
         uses: actions/checkout@v4
 
-      # ======================================================================
-      # STEP 2: SETUP PYTHON (WITHOUT CACHE - FIXED!)
-      # ======================================================================
-      - name: 🐍 Setup Python 3.11
+      - name: 🐍 Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          # REMOVED: cache: 'pip'  ← This was causing the error!
 
-      # ======================================================================
-      # STEP 3: INSTALL CHROME
-      # ======================================================================
-      - name: 🌐 Install Chrome Browser
+      - name: 🌐 Install Chrome
         run: |
-          echo "📦 Installing Chrome..."
           sudo apt-get update
           sudo apt-get install -y wget gnupg2
           wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg
           echo "deb [arch=amd64 signed-by=/usr/share/keyrings/google-chrome.gpg] http://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list
           sudo apt-get update
           sudo apt-get install -y google-chrome-stable
-          echo "✅ Chrome installed: $(google-chrome --version)"
+          google-chrome --version
 
-      # ======================================================================
-      # STEP 4: INSTALL DEPENDENCIES
-      # ======================================================================
-      - name: 🌐 Install System Dependencies
+      - name: 🖥️ Install System Dependencies
         run: |
-          echo "📦 Installing system packages..."
           sudo apt-get install -y \
-            chromium-browser \
             libnss3 \
             libgconf-2-4 \
             libxss1 \
@@ -67,91 +49,29 @@ jobs:
             libgtk-3-0 \
             libgbm1 \
             xvfb
-          echo "✅ System dependencies installed!"
 
-      # ======================================================================
-      # STEP 5: SETUP VIRTUAL DISPLAY
-      # ======================================================================
-      - name: 🖥️ Setup Virtual Display
+      - name: 🖥️ Start Virtual Display
         run: |
-          echo "🖥️ Starting Xvfb..."
           Xvfb :99 -screen 0 1920x1080x24 &
           echo "DISPLAY=:99" >> $GITHUB_ENV
-          sleep 2
-          echo "✅ Virtual display ready!"
 
-      # ======================================================================
-      # STEP 6: INSTALL PYTHON PACKAGES
-      # ======================================================================
-      - name: 📦 Install Python Dependencies
+      - name: 📦 Install Python Packages
         run: |
-          echo "⬆️ Upgrading pip..."
-          python -m pip install --upgrade pip setuptools wheel
-          
-          echo "📦 Installing packages..."
-          pip install python-telegram-bot==20.7
-          pip install requests==2.31.0
-          pip install beautifulsoup4==4.12.2
-          pip install lxml==5.1.0
-          pip install aiohttp==3.9.1
-          pip install undetected-chromedriver==3.5.4
-          pip install selenium==4.16.0
-          pip install webdriver-manager==4.0.1
-          pip install pyrogram==2.0.106
-          pip install tgcrypto==1.2.5
-          pip install pyvirtualdisplay==3.0
-          pip install Pillow==10.1.0
-          pip install aiofiles==23.2.1
-          
-          echo "✅ All packages installed!"
-          pip list
+          python -m pip install --upgrade pip
+          pip install python-telegram-bot requests beautifulsoup4 lxml aiohttp
+          pip install undetected-chromedriver selenium webdriver-manager
+          pip install pyrogram tgcrypto
+          pip install pyvirtualdisplay Pillow aiofiles
 
-      # ======================================================================
-      # STEP 7: VERIFY SETUP
-      # ======================================================================
-      - name: ✅ Verify Setup
+      - name: ✅ Verify Installation
         run: |
-          echo "🔍 Verifying setup..."
-          python << 'EOF'
-          print("Testing imports...")
-          
-          try:
-              from telegram import Update
-              print("✅ python-telegram-bot OK")
-          except Exception as e:
-              print(f"❌ python-telegram-bot: {e}")
-          
-          try:
-              import undetected_chromedriver as uc
-              print("✅ undetected-chromedriver OK")
-          except Exception as e:
-              print(f"❌ undetected-chromedriver: {e}")
-          
-          try:
-              from pyrogram import Client
-              print("✅ pyrogram OK")
-          except Exception as e:
-              print(f"❌ pyrogram: {e}")
-          
-          try:
-              from bs4 import BeautifulSoup
-              print("✅ beautifulsoup4 OK")
-          except Exception as e:
-              print(f"❌ beautifulsoup4: {e}")
-          
-          try:
-              import requests
-              print("✅ requests OK")
-          except Exception as e:
-              print(f"❌ requests: {e}")
-          
-          print("\n✅ All imports successful!")
-          EOF
+          python -c "from telegram import Update; print('✅ telegram OK')"
+          python -c "import undetected_chromedriver; print('✅ chromedriver OK')"
+          python -c "from pyrogram import Client; print('✅ pyrogram OK')"
+          python -c "from bs4 import BeautifulSoup; print('✅ bs4 OK')"
+          python -c "import requests; print('✅ requests OK')"
 
-      # ======================================================================
-      # STEP 8: RUN BOT
-      # ======================================================================
-      - name: 🚀 Run BollyFlix Bot
+      - name: 🚀 Run Bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           OWNER_IDS: ${{ secrets.OWNER_IDS }}
@@ -162,11 +82,4 @@ jobs:
           SESSION_STRING: ${{ secrets.SESSION_STRING }}
           DISPLAY: ':99'
           CHROME_BIN: '/usr/bin/google-chrome'
-        run: |
-          echo "🚀 Starting BollyFlix Bot..."
-          echo "=================================="
-          echo "📅 Time: $(date)"
-          echo "🐍 Python: $(python --version)"
-          echo "🌐 Chrome: $(google-chrome --version)"
-          echo "=================================="
-          python bot.py
+        run: python bot.py
